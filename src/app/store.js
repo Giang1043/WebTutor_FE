@@ -1,13 +1,15 @@
 import { configureStore } from "@reduxjs/toolkit";
-import { authReducer } from "@/features/auth";
-import { tutorReducer } from "@/features/tutors";
-import { adminReducer } from "@/admin";
+// Import reducer trực tiếp từ file slice (không qua barrel) để các trang vẫn tách được chunk.
+import authReducer from "@/features/auth/store/authSlice";
+import tutorReducer from "@/features/tutors/store/tutorSlice";
+import adminReducer from "@/admin/store/adminSlice";
 import notificationReducer from "@/features/notifications/store/notificationSlice";
 import adminNotificationReducer from "@/admin/store/adminNotificationSlice";
-import { classReducer } from "@/features/classes";
+import classReducer from "@/features/classes/store/classSlice";
 import voucherReducer from "@/features/vouchers/store/voucherSlice";
-import { reviewReducer } from "@/features/reviews";
-import { chatReducer } from "@/features/chat";
+import reviewReducer from "@/features/reviews/store/reviewSlice";
+import chatReducer from "@/features/chat/store/chatSlice";
+import attendanceReducer from "@/features/attendance/store/attendanceSlice";
 
 export const store = configureStore({
   reducer: {
@@ -20,5 +22,6 @@ export const store = configureStore({
     vouchers: voucherReducer,
     reviews: reviewReducer,
     chat: chatReducer,
+    attendance: attendanceReducer,
   },
 });

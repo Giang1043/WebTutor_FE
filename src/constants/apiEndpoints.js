@@ -23,6 +23,7 @@ const API_ENDPOINTS = {
     GET_TOP_THIS_MONTH: "/tutors/top/month/current",
     GET_NEW: "/tutors/new",
     SEARCH: "/tutors/search",
+    SEARCH_FILTER_EVENTS: "/tutors/search/filter-events",
     GET_BY_ID: (id) => `/tutors/${id}`,
     PROFILE_CHANGE_REQUEST: "/tutors/profile/change-request",
   },
@@ -54,6 +55,9 @@ const API_ENDPOINTS = {
     REVIEW_TUTORS: "/admin/reviews/tutors",
     REVIEW_TUTOR_REVIEWS: (tutorId) => `/admin/reviews/tutors/${tutorId}`,
     REVIEW_DELETE: (id) => `/admin/reviews/${id}`,
+    // Thống kê tổng hợp + quản lý thanh toán phí nhận lớp
+    STATS_SUMMARY: "/admin/stats/summary",
+    PAYMENTS: "/admin/payments",
   },
   LOCATIONS: {
     PROVINCES: "/locations/provinces",
@@ -125,11 +129,37 @@ const API_ENDPOINTS = {
     CONVERSATION_MESSAGES: (id) => `/chat/conversations/${id}/messages`,
     CONVERSATION_SEND: (id) => `/chat/conversations/${id}/messages`,
     CONVERSATION_SEND_IMAGE: (id) => `/chat/conversations/${id}/images`,
+    CONVERSATION_SEND_CARD: (id) => `/chat/conversations/${id}/card`,
     CONVERSATION_READ: (id) => `/chat/conversations/${id}/read`,
   },
   CHATBOT: {
     // Trợ lý ảo — 1 endpoint hỏi/đáp, cho cả khách lẫn người đã đăng nhập.
     ASK: "/chatbot",
+  },
+  CCCD: {
+    VERIFY: "/cccd/verify",
+  },
+  PAYMENTS: {
+    // Gia sư thanh toán phí nhận lớp qua cổng (VNPay/MoMo/ZaloPay) + xem hóa đơn của mình
+    PROVIDERS: "/payments/providers",
+    CLASS_FEE: "/payments/class-fee",
+    MINE: "/payments/mine",
+  },
+  ATTENDANCE: {
+    CLASS_OVERVIEW: (classId) => `/attendance/classes/${classId}/overview`,
+    CLASS_SESSIONS: (classId) => `/attendance/classes/${classId}/sessions`,
+    CHECK_IN: (classId) => `/attendance/classes/${classId}/sessions/check-in`,
+    SESSION_DETAIL: (id) => `/attendance/sessions/${id}`,
+    CONFIRM_CHECKIN: (id) => `/attendance/sessions/${id}/confirm-checkin`,
+    REJECT_CHECKIN: (id) => `/attendance/sessions/${id}/reject-checkin`,
+    CHECK_OUT: (id) => `/attendance/sessions/${id}/check-out`,
+    CONFIRM_CHECKOUT: (id) => `/attendance/sessions/${id}/confirm-checkout`,
+    REJECT_CHECKOUT: (id) => `/attendance/sessions/${id}/reject-checkout`,
+    DISPUTE: (id) => `/attendance/sessions/${id}/dispute`,
+    ADMIN_SESSIONS: "/attendance/admin/sessions",
+    ADMIN_CONFIRM_ON_BEHALF: (id) => `/attendance/admin/sessions/${id}/confirm-on-behalf`,
+    ADMIN_RESOLVE: (id) => `/attendance/admin/sessions/${id}/resolve`,
+    ADMIN_INIT_PERIOD: (classId) => `/attendance/admin/classes/${classId}/init-period`,
   },
 };
 

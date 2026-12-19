@@ -1,4 +1,6 @@
-import { createSlice } from "@reduxjs/toolkit";
+import { createSlice, isAnyOf } from "@reduxjs/toolkit";
+import { logoutThunk } from "@/features/auth/store/authThunks";
+import { clearCredentials } from "@/features/auth/store/authSlice";
 import {
   registerTutorThunk,
   getTutorProfileThunk,
@@ -8,6 +10,7 @@ import {
   searchTutorsThunk,
   fetchMyProfileChangeRequestThunk,
   requestProfileChangeThunk,
+  verifyCccdThunk,
 } from "./tutorThunks";
 
 const initialState = {
@@ -23,12 +26,15 @@ const initialState = {
   searchResults: [],
   totalResults: 0,
   currentPage: 1,
-  
+  searchRequestId: null, // chỉ nhận kết quả của lần tìm mới nhất
+
   // Filter & state
   filters: {},
   loading: false,
   error: null,
   registered: false,
+  verifyingCccd: false,
+  cccdVerification: null,
 };
 
 const tutorSlice = createSlice({
@@ -40,6 +46,8 @@ const tutorSlice = createSlice({
       state.loading = false;
       state.error = null;
       state.registered = false;
+      state.verifyingCccd = false;
+      state.cccdVerification = null;
     },
     setFilters: (state, action) => {
       state.filters = action.payload;
@@ -48,6 +56,9 @@ const tutorSlice = createSlice({
     clearFilters: (state) => {
       state.filters = {};
       state.currentPage = 1;
+    },
+    clearCccdVerification: (state) => {
+      state.cccdVerification = null;
     },
   },
   extraReducers: (builder) => {
@@ -65,6 +76,19 @@ const tutorSlice = createSlice({
       .addCase(registerTutorThunk.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
+      });
+
+    builder
+      .addCase(verifyCccdThunk.pending, (state) => {
+        state.verifyingCccd = true;
+        state.cccdVerification = null;
+      })
+      .addCase(verifyCccdThunk.fulfilled, (state, action) => {
+        state.verifyingCccd = false;
+        state.cccdVerification = action.payload;
+      })
+      .addCase(verifyCccdThunk.rejected, (state) => {
+        state.verifyingCccd = false;
       });
 
     // Get Profile
@@ -147,22 +171,33 @@ const tutorSlice = createSlice({
 
     // Search Tutors
     builder
-      .addCase(searchTutorsThunk.pending, (state) => {
+      .addCase(searchTutorsThunk.pending, (state, action) => {
         state.loading = true;
         state.error = null;
+        state.searchRequestId = action.meta.requestId;
       })
       .addCase(searchTutorsThunk.fulfilled, (state, action) => {
+        // Bỏ kết quả về muộn của lần tìm cũ (vd: của tài khoản trước khi đổi tài khoản)
+        if (action.meta.requestId !== state.searchRequestId) return;
         state.loading = false;
         state.searchResults = action.payload.tutors || [];
         state.totalResults = action.payload.total || 0;
         state.currentPage = action.payload.page || 1;
       })
       .addCase(searchTutorsThunk.rejected, (state, action) => {
+        if (action.meta.requestId !== state.searchRequestId) return;
         state.loading = false;
         state.error = action.payload;
       });
+
+    // Thứ tự /tutors cá nhân hóa theo tài khoản → hết phiên thì xóa để người sau không thấy
+    builder.addMatcher(isAnyOf(logoutThunk.fulfilled, logoutThunk.rejected, clearCredentials), (state) => {
+      state.searchResults = [];
+      state.totalResults = 0;
+      state.searchRequestId = null;
+    });
   },
 });
 
-export const { clearTutorState, setFilters, clearFilters } = tutorSlice.actions;
+export const { clearTutorState, setFilters, clearFilters, clearCccdVerification } = tutorSlice.actions;
 export default tutorSlice.reducer;
