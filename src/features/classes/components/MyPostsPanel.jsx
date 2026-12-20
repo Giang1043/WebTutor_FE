@@ -33,13 +33,20 @@ import {
   deleteClassThunk,
   fetchMyPostsThunk,
 } from "@/features/classes/store/classThunks";
-import { formatDateTime, formatPrice, formatStudentGender } from "@/features/classes/utils/classFormatters";
+import {
+  formatDateTime,
+  formatPrice,
+  formatStudentGender,
+  requiredSessionCount,
+} from "@/features/classes/utils/classFormatters";
 import { CLASS_STATUS_META } from "@/features/classes/utils/classStatus";
 import Pagination from "@/components/shared/Pagination";
 import ClassApplicantsDialog from "@/features/classes/components/ClassApplicantsDialog";
 import { OCCUPATION_STATUS_LABEL, GENDER_LABEL } from "@/features/tutors/constants";
 import ReviewDialog from "@/features/reviews/components/ReviewDialog";
 import ClassAttendanceDialog from "@/features/attendance/components/ClassAttendanceDialog";
+import { ATTENDANCE_SESSION_UPDATED_EVENT } from "@/features/attendance/constants/attendanceDisplay";
+import { connectSocket } from "@/services/socket";
 
 const PAGE_SIZE = 5;
 
@@ -53,6 +60,13 @@ const StatusBadge = ({ status }) => {
       {meta.label}
     </span>
   );
+};
+
+// Lời mời không thành → BE đã chuyển bài sang công khai.
+const FAILED_INVITE_TEXT = {
+  invite_declined: "Gia sư đã từ chối dạy lớp này.",
+  rejected: "Admin đã từ chối gia sư này.",
+  cancelled: "Gia sư đã hủy nhận lớp này.",
 };
 
 // Bảng bài đăng của người dùng: xem ứng viên, sửa, xóa và xác nhận hoàn thành.
@@ -130,7 +144,19 @@ export default function MyPostsPanel() {
   };
 
   useEffect(() => {
-    dispatch(fetchMyPostsThunk({ page, limit: PAGE_SIZE }));
+    const loadPosts = () => dispatch(fetchMyPostsThunk({ page, limit: PAGE_SIZE }));
+    loadPosts();
+
+    // Realtime: gia sư vừa đóng phí hoặc một buổi học đổi trạng thái → các nút của lớp phải đổi theo.
+    // connectSocket (không phải getSocket): effect này có thể chạy trước ChatSocketProvider.
+    const socket = connectSocket();
+    if (!socket) return undefined;
+    socket.on("class:fee_paid", loadPosts);
+    socket.on(ATTENDANCE_SESSION_UPDATED_EVENT, loadPosts);
+    return () => {
+      socket.off("class:fee_paid", loadPosts);
+      socket.off(ATTENDANCE_SESSION_UPDATED_EVENT, loadPosts);
+    };
   }, [dispatch, page]);
 
   const totalPages = myPostsPagination?.totalPages || 1;
@@ -351,80 +377,103 @@ export default function MyPostsPanel() {
                     )}
                     <p className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800">
                       <Phone className="h-3.5 w-3.5 text-emerald-600" />
-                      {item.matchedTutor.phone || "Chưa cập nhật số điện thoại"}
+                      {item.matchedTutor.phone || "SĐT sẽ hiển thị sau khi gia sư hoàn tất phí nhận lớp"}
                     </p>
                   </div>
                 </div>
                 <p className="mt-2 text-xs text-slate-500">
-                  Admin đã duyệt gia sư này cho bài đăng của bạn. Bạn có thể liên hệ trực tiếp với gia sư qua
-                  số điện thoại trên.
+                  Admin đã duyệt gia sư này cho bài đăng của bạn.
+                  {item.matchedTutor.phone &&
+                    " Bạn có thể liên hệ trực tiếp với gia sư qua số điện thoại trên."}
                 </p>
               </div>
             )}
 
-            {item.invitedTutor &&
-              ["invited", "selected", "invite_declined"].includes(item.invitedTutor.status) && (
-                <div className="mt-3 border-t border-slate-100 pt-3">
-                  <div
-                    className={`rounded-xl border p-3 ${
-                      item.invitedTutor.status === "invite_declined"
-                        ? "border-rose-200 bg-rose-50/60"
-                        : item.invitedTutor.status === "selected"
-                          ? "border-sky-200 bg-sky-50/60"
-                          : "border-amber-200 bg-amber-50/60"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-brand/20 bg-white px-2 py-0.5 text-xs font-semibold text-brand">
-                        <Handshake className="h-3.5 w-3.5" />
-                        Gia sư được mời
+            {item.invitedTutor && ["open", "expired"].includes(item.status) && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <div
+                  className={`rounded-xl border p-3 ${
+                    FAILED_INVITE_TEXT[item.invitedTutor.status]
+                      ? "border-rose-200 bg-rose-50/60"
+                      : item.invitedTutor.status === "selected"
+                        ? "border-sky-200 bg-sky-50/60"
+                        : "border-amber-200 bg-amber-50/60"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-brand/20 bg-white px-2 py-0.5 text-xs font-semibold text-brand">
+                      <Handshake className="h-3.5 w-3.5" />
+                      Gia sư được mời
+                    </span>
+                    <span className="font-semibold text-slate-900">
+                      {item.invitedTutor.tutor?.fullName || "Gia sư"}
+                    </span>
+                    {item.invitedTutor.tutor?.occupationStatus && (
+                      <span className="text-xs text-slate-500">
+                        {OCCUPATION_STATUS_LABEL[item.invitedTutor.tutor.occupationStatus] ||
+                          item.invitedTutor.tutor.occupationStatus}
                       </span>
-                      <span className="font-semibold text-slate-900">
-                        {item.invitedTutor.tutor?.fullName || "Gia sư"}
-                      </span>
-                      {item.invitedTutor.tutor?.occupationStatus && (
-                        <span className="text-xs text-slate-500">
-                          {OCCUPATION_STATUS_LABEL[item.invitedTutor.tutor.occupationStatus] ||
-                            item.invitedTutor.tutor.occupationStatus}
-                        </span>
-                      )}
-                    </div>
-                    {item.invitedTutor.status === "invited" && (
-                      <p className="mt-2 text-sm font-medium text-amber-700">
-                        Đã gửi lời mời — đang chờ gia sư phản hồi.
-                      </p>
-                    )}
-                    {item.invitedTutor.status === "selected" && (
-                      <p className="mt-2 text-sm font-medium text-sky-700">
-                        Gia sư đã đồng ý nhận lớp — đang chờ admin xét duyệt.
-                      </p>
-                    )}
-                    {item.invitedTutor.status === "invite_declined" && (
-                      <div className="mt-2">
-                        <p className="text-sm font-medium text-rose-700">Gia sư đã từ chối dạy lớp này.</p>
-                        {item.invitedTutor.declineReason && (
-                          <p className="mt-1 rounded-lg bg-white/70 px-3 py-1.5 text-xs text-slate-600">
-                            <span className="font-medium text-slate-500">Lý do:</span>{" "}
-                            {item.invitedTutor.declineReason}
-                          </p>
-                        )}
-                      </div>
                     )}
                   </div>
+                  {item.invitedTutor.status === "invited" && (
+                    <p className="mt-2 text-sm font-medium text-amber-700">
+                      Đã gửi lời mời — đang chờ gia sư phản hồi. Bạn chưa thể sửa bài cho tới khi gia sư trả lời.
+                    </p>
+                  )}
+                  {item.invitedTutor.status === "selected" && (
+                    <p className="mt-2 text-sm font-medium text-sky-700">
+                      Gia sư đã đồng ý nhận lớp — đang chờ admin xét duyệt.
+                    </p>
+                  )}
+                  {FAILED_INVITE_TEXT[item.invitedTutor.status] && (
+                    <div className="mt-2">
+                      <p className="text-sm font-medium text-rose-700">
+                        {FAILED_INVITE_TEXT[item.invitedTutor.status]}
+                      </p>
+                      {item.invitedTutor.status === "invite_declined" && item.invitedTutor.declineReason && (
+                        <p className="mt-1 rounded-lg bg-white/70 px-3 py-1.5 text-xs text-slate-600">
+                          <span className="font-medium text-slate-500">Lý do:</span>{" "}
+                          {item.invitedTutor.declineReason}
+                        </p>
+                      )}
+                      {item.status === "open" && (
+                        <p className="mt-1.5 text-sm text-slate-600">
+                          Bài đăng đã chuyển sang công khai để gia sư khác ứng tuyển. Bạn có thể sửa hoặc xóa
+                          bài khi chưa có ai ứng tuyển.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
+            )}
 
-            {item.status === "matched" && (
+            {/* BE chỉ trả SĐT gia sư đã ghép khi đã đóng phí nhận lớp → phone null nghĩa là chưa đóng phí. */}
+            {item.status === "matched" && item.matchedTutor?.phone === null && (
+              <p className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3 text-sm font-medium text-amber-700">
+                <Clock3 className="h-4 w-4 shrink-0" />
+                Đang chờ gia sư đóng phí nhận lớp. Sau đó bạn mới có thể điểm danh và xác nhận hoàn thành.
+              </p>
+            )}
+
+            {item.status === "matched" && item.matchedTutor?.phone !== null && (
               <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-slate-100 pt-3">
-                <Button
-                  type="button"
-                  onClick={(e) => openAttendance(e, item)}
-                  className="h-9 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
-                >
-                  <ClipboardCheck className="mr-2 h-4 w-4" />
-                  Điểm danh buổi học
-                </Button>
-                {item.completedByPoster ? (
+                {/* Đang xin hủy mà chưa có buổi hợp lệ nào thì có thể chưa đóng phí → mở điểm danh chỉ gặp lỗi. */}
+                {(item.matchedTutor || item.validSessionCount > 0) && (
+                  <Button
+                    type="button"
+                    onClick={(e) => openAttendance(e, item)}
+                    className="h-9 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <ClipboardCheck className="mr-2 h-4 w-4" />
+                    Điểm danh buổi học
+                  </Button>
+                )}
+                {!item.matchedTutor ? (
+                  <p className="text-sm font-medium text-amber-700">
+                    Gia sư đang xin hủy lớp — đang chờ admin xử lý.
+                  </p>
+                ) : item.completedByPoster ? (
                   <p className="text-sm font-medium text-amber-600">
                     Bạn đã xác nhận hoàn thành — đang chờ gia sư xác nhận.
                   </p>
@@ -432,7 +481,7 @@ export default function MyPostsPanel() {
                   <Button
                     type="button"
                     onClick={(e) => handleComplete(e, item.id)}
-                    disabled={completingId === item.id}
+                    disabled={completingId === item.id || item.validSessionCount < requiredSessionCount(item)}
                     className="h-9 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700"
                   >
                     {completingId === item.id ? (
@@ -442,6 +491,12 @@ export default function MyPostsPanel() {
                     )}
                     Xác nhận đã hoàn thành
                   </Button>
+                )}
+                {item.matchedTutor && item.validSessionCount < requiredSessionCount(item) && (
+                  <p className="text-sm text-slate-500">
+                    Đã có {item.validSessionCount}/{requiredSessionCount(item)} buổi hợp lệ, đủ buổi mới xác
+                    nhận được.
+                  </p>
                 )}
               </div>
             )}
@@ -490,7 +545,7 @@ export default function MyPostsPanel() {
 
             {(item.status === "open" || item.status === "expired") && !item.hasActiveApplications && (
               <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-                {item.status === "open" && (
+                {item.status === "open" && item.invitedTutor?.status !== "invited" && (
                   <Button
                     type="button"
                     variant="outline"
@@ -580,6 +635,11 @@ export default function MyPostsPanel() {
                 <span className="font-semibold">Mã lớp {deleteTarget.classCode}</span> ({deleteTarget.subject}
                 )? Hành động này sẽ gỡ bài khỏi danh sách của bạn.
               </p>
+              {deleteTarget.promoCode && (
+                <p className="mt-2 text-sm text-emerald-700">
+                  Nếu lớp chưa học buổi nào, mã ưu đãi {deleteTarget.promoCode} được trả lại để dùng cho bài khác.
+                </p>
+              )}
             </div>
           </div>
           <div className="mt-5 flex justify-end gap-3">

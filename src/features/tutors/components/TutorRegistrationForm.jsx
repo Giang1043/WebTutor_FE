@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, GraduationCap, BookOpen, MapPin, User2, CalendarClock, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
+import { tutorProfileToFormValues } from "@/features/profile/schemas/tutorProfileEditSchema";
 import { tutorSchema } from "@/features/tutors/schemas/tutorSchema";
 import { scrollToFirstError } from "@/lib/formErrors";
 import { registerTutorThunk } from "@/features/tutors/store/tutorThunks";
@@ -22,7 +23,6 @@ import AreaPicker from "./AreaPicker";
 import SchoolPicker from "./SchoolPicker";
 import DocumentUploadField from "./DocumentUploadField";
 import DocumentMultiUpload from "./DocumentMultiUpload";
-import CccdVerificationField from "./CccdVerificationField";
 
 // Tiêu đề nhóm trường trong form đăng ký gia sư.
 const SectionTitle = ({ icon: Icon, title }) => (
@@ -37,28 +37,20 @@ const SectionTitle = ({ icon: Icon, title }) => (
 // Form đăng ký làm gia sư: thông tin cá nhân, môn dạy, khu vực, lịch rảnh và giấy tờ.
 const TutorRegistrationForm = ({ onSuccess }) => {
   const dispatch = useDispatch();
-  const { loading, verifyingCccd } = useSelector((state) => state.tutors);
+  const { loading, profile } = useSelector((state) => state.tutors);
   const { subjects: subjectOptions } = useSubjects();
 
   const form = useForm({
     resolver: zodResolver(tutorSchema),
+    // Hồ sơ bị từ chối thì điền sẵn thông tin cũ.
     defaultValues: {
-      phone: "",
-      subjects: [],
-      occupationStatus: "",
-      teachingAreas: { province: 0, districts: [] },
-      currentArea: { province: 0, district: 0 },
-      schoolName: "",
-      graduationYear: null,
-      bio: "",
-      availability: [],
-      cccdFrontImage: "",
-      cccdBackImage: "",
-      cccdVerificationReceipt: "",
-      studentCardFrontImage: "",
-      studentCardBackImage: "",
-      certificateImages: [],
-      publicCertificateImages: [],
+      ...tutorProfileToFormValues(profile),
+      schoolName: profile?.schoolName ?? "",
+      cccdFrontImage: profile?.cccdFrontImage ?? "",
+      cccdBackImage: profile?.cccdBackImage ?? "",
+      studentCardFrontImage: profile?.studentCardFrontImage ?? "",
+      studentCardBackImage: profile?.studentCardBackImage ?? "",
+      certificateImages: profile?.certificateImages ?? [],
     },
   });
 
@@ -79,6 +71,14 @@ const TutorRegistrationForm = ({ onSuccess }) => {
       form.setValue("studentCardBackImage", "");
     }
   }, [occupationStatus, form]);
+
+  // Bỏ môn cũ mà admin đã tắt: môn đó không còn trong danh sách nên người dùng không thể tự bỏ chọn.
+  useEffect(() => {
+    if (subjectOptions.length === 0) return;
+    const selected = form.getValues("subjects");
+    const active = selected.filter((subject) => subjectOptions.includes(subject));
+    if (active.length < selected.length) form.setValue("subjects", active);
+  }, [subjectOptions, form]);
 
   // Gửi hồ sơ đăng ký gia sư lên server.
   const onSubmit = async (data) => {
@@ -266,24 +266,35 @@ const TutorRegistrationForm = ({ onSuccess }) => {
             bảo mật.
           </p>
 
-          <input type="hidden" {...form.register("cccdVerificationReceipt")} />
-          <CccdVerificationField
-            error={
-              form.formState.errors.cccdVerificationReceipt?.message ||
-              form.formState.errors.cccdFrontImage?.message ||
-              form.formState.errors.cccdBackImage?.message
-            }
-            onReset={() => {
-              form.setValue("cccdFrontImage", "");
-              form.setValue("cccdBackImage", "");
-              form.setValue("cccdVerificationReceipt", "");
-            }}
-            onVerified={({ cccdFrontImage, cccdBackImage, receipt }) => {
-              form.setValue("cccdFrontImage", cccdFrontImage, { shouldValidate: true });
-              form.setValue("cccdBackImage", cccdBackImage, { shouldValidate: true });
-              form.setValue("cccdVerificationReceipt", receipt, { shouldValidate: true });
-            }}
-          />
+          {/* Quét CCCD tự động (CccdVerificationField) đang tạm ẩn, admin đối chiếu ảnh khi duyệt. */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              control={form.control}
+              name="cccdFrontImage"
+              render={({ field, fieldState }) => (
+                <DocumentUploadField
+                  label="CCCD mặt trước"
+                  required
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="cccdBackImage"
+              render={({ field, fieldState }) => (
+                <DocumentUploadField
+                  label="CCCD mặt sau"
+                  required
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          </div>
 
           {showStudentCard && (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -433,7 +444,7 @@ const TutorRegistrationForm = ({ onSuccess }) => {
         <div className="pt-2 border-t border-slate-100">
           <Button
             type="submit"
-            disabled={loading || verifyingCccd}
+            disabled={loading}
             className="w-full bg-brand text-white hover:bg-brand-accent h-11 cursor-pointer"
           >
             {loading ? (
